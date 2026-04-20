@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Music Play - Pasta Áudio</title>
+    <style>
+        :root {
+            --bg-color: #0b021a;
+            --card-bg: #160432;
+            --accent-color: #007BFF;
+            --text-color: #ffffff;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: 'Segoe UI', sans-serif;
+            margin: 0;
+            padding: 20px 20px 220px 20px;
+            transition: 0.3s;
+        }
+
+        /* Identidade Visual */
+        .app-title { color: #007BFF !important; text-align: center; margin: 0; text-transform: uppercase; letter-spacing: 2px; }
+        
+        .search-box { position: relative; margin: 15px 0; }
+        .search-bar { width: 100%; padding: 12px; border-radius: 25px; border: none; background: var(--card-bg); color: white; box-sizing: border-box; }
+        .search-icon { position: absolute; right: 15px; top: 50%; transform: translateY(-50%); color: #FFFFFF !important; font-weight: bold;}
+
+        .stats { text-align: center; font-size: 0.8rem; opacity: 0.7; margin-bottom: 10px; color: #fff; }
+
+        /* Abas */
+        .tabs { display: flex; justify-content: space-around; background: var(--card-bg); border-radius: 25px; padding: 5px; margin-bottom: 15px; }
+        .tab { padding: 10px 12px; cursor: pointer; border-radius: 20px; font-size: 0.75rem; transition: 0.3s; flex: 1; text-align: center; }
+        .active-tab { background: var(--accent-color); color: white; }
+
+        /* Botão Adicionar Azul */
+        .add-btn { background: #007BFF !important; color: white; padding: 15px; border-radius: 12px; text-align: center; cursor: pointer; font-weight: bold; display: block; margin-bottom: 20px; text-transform: uppercase; }
+
+        /* Lista Estilo Pasta */
+        .list-container { display: flex; flex-direction: column; gap: 10px; }
+        .item-card { background: var(--card-bg); padding: 12px; border-radius: 12px; display: flex; align-items: center; gap: 15px; cursor: pointer; border: 1px solid transparent; }
+        .item-card:hover { border-color: var(--accent-color); }
+        .icon-folder { width: 45px; height: 45px; border-radius: 10px; background: #222; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; }
+
+        /* Player Bar - Barra de Tempo P&B */
+        .player-bar { position: fixed; bottom: 0; left: 0; right: 0; background: rgba(10, 2, 25, 0.98); backdrop-filter: blur(15px); padding: 20px; border-top: 3px solid var(--accent-color); z-index: 1000; }
+        
+        .t-info { display: flex; justify-content: space-between; font-size: 0.75rem; margin-bottom: 8px; color: #FFFFFF; }
+        
+        input[type="range"] { 
+            width: 100%; height: 5px; -webkit-appearance: none; background: #000; border-radius: 5px; outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb { 
+            -webkit-appearance: none; height: 15px; width: 15px; border-radius: 50%; background: #FFFFFF; cursor: pointer; border: 2px solid #000;
+        }
+
+        .controls { display: flex; justify-content: space-evenly; align-items: center; margin-top: 15px; }
+        .play-main { background: var(--accent-color); width: 60px; height: 60px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; color: white; }
+    </style>
+</head>
+<body>
+
+<h1 class="app-title">Music Play</h1>
+
+<div class="search-box">
+    <input type="text" id="search" class="search-bar" placeholder="Pesquisar em Áudio...">
+    <span class="search-icon">🔍</span>
+</div>
+
+<div class="stats" id="counter">Músicas detectadas: 0</div>
+
+<div class="tabs">
+    <div class="tab active-tab" id="tab-audio">📁 PASTA ÁUDIO</div>
+    <div class="tab">ÁLBUNS</div>
+    <div class="tab">ARTISTAS</div>
+</div>
+
+<label class="add-btn">
+    📂 SINCRONIZAR PASTA ÁUDIO DO CELULAR
+    <input type="file" id="file-in" webkitdirectory directory multiple style="display:none">
+</label>
+
+<div class="list-container" id="list">
+    <p style="text-align: center; opacity: 0.5; margin-top: 20px;">Nenhuma pasta selecionada.<br>Clique no botão azul acima.</p>
+</div>
+
+<div class="player-bar">
+    <div class="t-info"><span id="cur">0:00</span><span id="dur">0:00</span></div>
+    <input type="range" id="prog" value="0">
+    
+    <div style="text-align:center; margin: 15px 0 5px 0;">
+        <b id="track-n">Aguardando Áudio</b><br>
+        <small id="track-a" style="color:var(--accent-color)">Biblioteca Local</small>
+    </div>
+
+    <div class="controls">
+        <span onclick="shuffle()" style="cursor:pointer">🔀</span>
+        <span onclick="prev()" style="font-size:1.8rem; cursor:pointer">⏮</span>
+        <div class="play-main" onclick="toggle()">▶</div>
+        <span onclick="next()" style="font-size:1.8rem; cursor:pointer">⏭</span>
+        <span onclick="repeat()" style="cursor:pointer">🔁</span>
+    </div>
+</div>
+
+<audio id="engine"></audio>
+
+<script>
+    const engine = document.getElementById('engine');
+    const input = document.getElementById('file-in');
+    const list = document.getElementById('list');
+    const prog = document.getElementById('prog');
+    
+    let db = []; 
+    let currentIdx = 0;
+
+    // Função para carregar a pasta automaticamente
+    input.onchange = (e) => {
+        const files = Array.from(e.target.files);
+        // Filtra apenas arquivos de áudio
+        db = files.filter(f => f.type.startsWith('audio/') || f.name.match(/\.(mp3|wav|ogg|m4a)$/i))
+                  .sort((a, b) => a.name.localeCompare(b.name));
+        
+        document.getElementById('counter').innerText = `Músicas detectadas: ${db.length}`;
+        render();
+    };
+
+    function render() {
+        list.innerHTML = "";
+        if(db.length === 0) return;
+
+        db.forEach((file, i) => {
+            const card = document.createElement('div');
+            card.className = 'item-card';
+            // Pega o nome da pasta pai para exibir
+            const pathParts = file.webkitRelativePath.split('/');
+            const folderName = pathParts.length > 1 ? pathParts[pathParts.length - 2] : "Áudio";
+
+            card.innerHTML = `
+                <div class="icon-folder">🎵</div>
+                <div style="flex:1">
+                    <div style="font-weight:bold">${file.name.replace(/\.[^/.]+$/, "")}</div>
+                    <small style="opacity:0.6">Pasta: ${folderName}</small>
+                </div>
+            `;
+            card.onclick = () => play(i);
+            list.appendChild(card);
+        });
+    }
+
+    function play(i) {
+        currentIdx = i;
+        const file = db[i];
+        engine.src = URL.createObjectURL(file);
+        document.getElementById('track-n').innerText = file.name.replace(/\.[^/.]+$/, "");
+        engine.play();
+        document.querySelector('.play-main').innerText = '⏸';
+    }
+
+    function toggle() {
+        if(!engine.src) return;
+        engine.paused ? (engine.play(), document.querySelector('.play-main').innerText = '⏸') : (engine.pause(), document.querySelector('.play-main').innerText = '▶');
+    }
+
+    function next() { if(db.length) play((currentIdx + 1) % db.length); }
+    function prev() { if(db.length) play((currentIdx - 1 + db.length) % db.length); }
+
+    engine.ontimeupdate = () => {
+        prog.value = (engine.currentTime / engine.duration) * 100 || 0;
+        document.getElementById('cur').innerText = fmt(engine.currentTime);
+        document.getElementById('dur').innerText = fmt(engine.duration);
+    };
+
+    prog.oninput = () => engine.currentTime = (prog.value / 100) * engine.duration;
+
+    function fmt(s) {
+        const m = Math.floor(s/60), r = Math.floor(s%60);
+        return isNaN(s) ? "0:00" : `${m}:${r < 10 ? '0'+r : r}`;
+    }
+
+    // Funções visuais de feedback
+    function shuffle() { alert("Modo Aleatório ativado na Pasta Áudio"); }
+    function repeat() { alert("Repetir música atual"); }
+</script>
+</body>
+</html>
